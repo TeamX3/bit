@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>micro:bit Morse Code TTS Studio & WebUSB Flasher</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            workbench: {
+              950: '#070b11',
+              900: '#0d131d',
+              800: '#141d2b',
+              700: '#1e2b3f',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #070b11;
+      color: #e2e8f0;
+      background-image:
+        radial-gradient(circle at 15% 10%, rgba(16, 185, 129, 0.08), transparent 35%),
+        radial-gradient(circle at 85% 20%, rgba(6, 182, 212, 0.09), transparent 35%);
+    }
+    .led {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 6px;
+      background: #1a2332;
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      transition: background-color 70ms ease, box-shadow 70ms ease;
+    }
+    .led.on {
+      background: #ff2a4d;
+      border-color: #ff6b81;
+      box-shadow: 0 0 12px rgba(255, 42, 77, 0.9), 0 0 24px rgba(255, 42, 77, 0.45);
+    }
+    .led.on-amber {
+      background: #f59e0b;
+      border-color: #fcd34d;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.9), 0 0 24px rgba(245, 158, 11, 0.4);
+    }
+    .led.on-cyan {
+      background: #22d3ee;
+      border-color: #a5f3fc;
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.9), 0 0 24px rgba(34, 211, 238, 0.45);
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-track {
+      background: #0d131d;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #1e2b3f;
+      border-radius: 9999px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+      background: #2c405c;
+    }
+    input[type="range"] {
+      accent-color: #10b981;
+    }
+  </style>
+</head>
+<body class="font-sans min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-100">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl border border-emerald-500/40 bg-workbench-900/95 px-4 py-3 text-sm font-medium text-emerald-200 shadow-2xl backdrop-blur">
+    <span id="toastText"></span>
+  </div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-workbench-950/85 backdrop-blur-md">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-3">
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-400 shadow-inner">
+          <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="6" width="20" height="12" rx="4" />
+            <circle cx="7.5" cy="12" r="1.5" fill="currentColor" />
+            <circle cx="16.5" cy="12" r="1.5" fill="currentColor" />
+            <path d="M10.5 12h3" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-white sm:text-lg">
+            micro:bit <span class="text-cyan-400">Morse TTS</span> Studio
+          </h1>
+          <p class="font-mono text-[11px] text-slate-400">
+            WebUSB &bull; Web Serial &bull; Exact <span class="text-emerald-400">main.py</span> Workbench
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div id="usbBadge" class="flex items-center gap-2 rounded-full border border-slate-700 bg-workbench-900 px-3 py-1.5 font-mono text-xs text-slate-300">
+          <span id="usbDot" class="h-2 w-2 rounded-full bg-rose-500"></span>
+          <span id="usbStatusText">Disconnected</span>
+        </div>
+        <button id="connectUsbBtn" class="flex items-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 active:scale-95">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2v14m0 0-4-4m4 4 4-4M5 18h14" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          Connect WebUSB
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+    <!-- Navigation Tabs -->
+    <div class="mb-6 flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+      <button data-tab="studio" class="tab-btn active rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-300 transition sm:text-sm">
+        TTS Simulator &amp; Virtual micro:bit
+      </button>
+      <button data-tab="python" class="tab-btn rounded-xl border border-slate-800 bg-workbench-900 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:border-slate-700 hover:text-white sm:text-sm">
+        Exact main.py Code
+      </button>
+      <button data-tab="usb" class="tab-btn rounded-xl border border-slate-800 bg-workbench-900 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:border-slate-700 hover:text-white sm:text-sm">
+        WebUSB / Serial Console
+      </button>
+      <button data-tab="cheatsheet" class="tab-btn rounded-xl border border-slate-800 bg-workbench-900 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:border-slate-700 hover:text-white sm:text-sm">
+        Morse Cheat Sheet
+      </button>
+    </div>
+
+    <!-- TAB 1: TTS SIMULATOR & VIRTUAL MICRO:BIT -->
+    <section id="tab-studio" class="tab-panel grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <!-- Left: TTS Input & Controls -->
+      <div class="flex flex-col gap-5 lg:col-span-7">
+        <div class="rounded-2xl border border-slate-800 bg-workbench-900/90 p-5 shadow-xl">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-white">Morse Code Text-to-Speech</h2>
+            <span class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+              Defaults match Python (700 Hz &bull; 180/540/220 ms)
+            </span>
+          </div>
+
+          <label for="ttsInput" class="sr-only">Text to translate to Morse code</label>
+          <textarea
+            id="ttsInput"
+            rows="3"
+            placeholder="Type any sentence (A-Z, 0-9, punctuation) e.g. HELLO MICROBIT!"
+            class="w-full resize-none rounded-xl border border-slate-700 bg-workbench-950 p-3.5 font-mono text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+          >HELLO MICROBIT</textarea>
+
+          <!-- Live Morse Output -->
+          <div class="mt-4">
+            <div class="mb-1.5 flex items-center justify-between">
+              <span class="font-mono text-[11px] uppercase tracking-wider text-slate-400">Live Morse Translation</span>
+              <button id="copyMorseBtn" class="font-mono text-[11px] text-cyan-400 hover:text-cyan-300">Copy Morse</button>
+            </div>
+            <div id="morsePreview" class="scrollbar-thin max-h-28 overflow-y-auto rounded-xl border border-slate-800 bg-workbench-950 p-3 font-mono text-sm tracking-widest text-emerald-300"></div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="mt-4 flex flex-wrap items-center gap-2.5">
+            <button id="playTtsBtn" class="flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 active:scale-95">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+              Play TTS Morse
+            </button>
+            <button id="stopTtsBtn" class="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-sm font-semibold text-rose-300 transition hover:bg-rose-500/25 active:scale-95">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="6" width="12" height="12" rx="1.5" />
+              </svg>
+              Stop
+            </button>
+            <button id="clearTtsBtn" class="rounded-xl border border-slate-700 bg-workbench-800 px-4 py-2.5 text-sm font-medium text-slate-300 transition hover:bg-slate-700 hover:text-white active:scale-95">
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <!-- Synth Settings -->
+        <div class="rounded-2xl border border-slate-800 bg-workbench-900/90 p-5 shadow-xl">
+          <div class="mb-4 flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-white">Audio Synthesizer &amp; Timing</h3>
+            <button id="resetSynthBtn" class="font-mono text-xs text-cyan-400 hover:text-cyan-300">Reset to Python Defaults</button>
+          </div>
+
+          <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div>
+              <div class="mb-1.5 flex justify-between font-mono text-xs">
+                <span class="text-slate-400">Tone Frequency</span>
+                <span id="toneVal" class="text-cyan-300">700 Hz</span>
+              </div>
+              <input id="toneSlider" type="range" min="350" max="1200" step="10" value="700" class="w-full" />
+            </div>
+
+            <div>
+              <div class="mb-1.5 flex justify-between font-mono text-xs">
+                <span class="text-slate-400">Dot Duration (1:3 Dash)</span>
+                <span id="dotVal" class="text-emerald-300">180 ms</span>
+              </div>
+              <input id="dotSlider" type="range" min="50" max="300" step="10" value="180" class="w-full" />
+            </div>
+
+            <div>
+              <div class="mb-1.5 flex justify-between font-mono text-xs">
+                <span class="text-slate-400">Symbol Gap</span>
+                <span id="gapVal" class="text-emerald-300">220 ms</span>
+              </div>
+              <input id="gapSlider" type="range" min="60" max="400" step="10" value="220" class="w-full" />
+            </div>
+
+            <div>
+              <div class="mb-1.5 flex justify-between font-mono text-xs">
+                <span class="text-slate-400">Waveform</span>
+                <span class="text-slate-300">Web Audio</span>
+              </div>
+              <select id="waveSelect" class="w-full rounded-lg border border-slate-700 bg-workbench-950 px-3 py-1.5 font-mono text-xs text-white focus:border-cyan-400 focus:outline-none">
+                <option value="sine">Sine (Warm Radio CW)</option>
+                <option value="triangle" selected>Triangle (micro:bit Speaker)</option>
+                <option value="square">Square (Sharp Buzzer)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Virtual BBC micro:bit v2 -->
+      <div class="flex flex-col gap-5 lg:col-span-5">
+        <div class="rounded-2xl border border-slate-700/80 bg-gradient-to-b from-workbench-800 to-workbench-900 p-5 shadow-2xl">
+          <!-- Gold Logo Touch Sensor -->
+          <div class="mb-4 flex flex-col items-center">
+            <button id="vBtnLogo" title="Touch Gold Logo (Finish letter, scroll sentence & clear)" class="group flex flex-col items-center gap-1 rounded-2xl border border-amber-400/40 bg-amber-500/10 px-6 py-2 transition hover:bg-amber-500/20 active:scale-95">
+              <div class="flex items-center gap-2">
+                <span class="h-2.5 w-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+                <span class="font-mono text-xs font-bold tracking-widest text-amber-300">GOLD LOGO</span>
+                <span class="h-2.5 w-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+              </div>
+              <span class="font-mono text-[10px] text-amber-200/70">Finish &bull; Scroll &bull; Clear</span>
+            </button>
+          </div>
+
+          <!-- 5x5 Matrix + Buttons A / B -->
+          <div class="flex items-center justify-between gap-3 sm:gap-4">
+            <button id="vBtnA" class="flex h-16 w-14 shrink-0 flex-col items-center justify-center rounded-2xl border border-slate-600 bg-workbench-950 font-mono text-lg font-bold text-white shadow-inner transition hover:border-cyan-400 hover:text-cyan-300 active:scale-95">
+              A
+              <span class="text-[10px] font-normal text-slate-400">DOT</span>
+            </button>
+
+            <div class="w-full max-w-[230px] rounded-2xl border border-slate-800 bg-workbench-950 p-3 shadow-inner">
+              <div id="ledMatrix" class="grid grid-cols-5 gap-2"></div>
+            </div>
+
+            <button id="vBtnB" class="flex h-16 w-14 shrink-0 flex-col items-center justify-center rounded-2xl border border-slate-600 bg-workbench-950 font-mono text-lg font-bold text-white shadow-inner transition hover:border-cyan-400 hover:text-cyan-300 active:scale-95">
+              B
+              <span class="text-[10px] font-normal text-slate-400">DASH</span>
+            </button>
+          </div>
+
+          <!-- A + B Space Button & Status Readout -->
+          <div class="mt-4 flex flex-col gap-3">
+            <button id="vBtnAB" class="w-full rounded-xl border border-cyan-500/40 bg-cyan-500/10 py-2.5 font-mono text-xs font-semibold text-cyan-300 transition hover:bg-cyan-500/20 active:scale-95">
+              A + B &nbsp;→&nbsp; Add Space &amp; Show &quot;SPA&quot;
+            </button>
+
+            <div class="grid grid-cols-2 gap-2.5 font-mono text-xs">
+              <div class="rounded-xl border border-slate-800 bg-workbench-950 p-2.5">
+                <span class="block text-[10px] uppercase text-slate-500">tx_buffer</span>
+                <span id="vBufferDisplay" class="mt-0.5 block min-h-[1.25rem] text-emerald-400">—</span>
+              </div>
+              <div class="rounded-xl border border-slate-800 bg-workbench-950 p-2.5">
+                <span class="block text-[10px] uppercase text-slate-500">Decoded Preview</span>
+                <span id="vDecodedChar" class="mt-0.5 block min-h-[1.25rem] text-cyan-300">—</span>
+              </div>
+            </div>
+
+            <div class="rounded-xl border border-slate-800 bg-workbench-950 p-2.5 font-mono text-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] uppercase text-slate-500">sentence</span>
+                <span id="simState" class="text-[10px] text-slate-400">Idle</span>
+              </div>
+              <span id="vSentenceDisplay" class="mt-1 block min-h-[1.25rem] break-all text-white">—</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: EXACT UNMODIFIED PYTHON CODE -->
+    <section id="tab-python" class="tab-panel hidden">
+      <div class="rounded-2xl border border-slate-800 bg-workbench-900/90 p-5 shadow-xl">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">Exact MicroPython Script (<span class="font-mono text-emerald-400">main.py</span>)</h2>
+            <p class="text-xs text-slate-400">Unmodified copy of your slow solo sentence-builder script.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="copyPythonBtn" class="flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 active:scale-95">
+              Copy Python Code
+            </button>
+            <button id="downloadPythonBtn" class="flex items-center gap-2 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 active:scale-95">
+              Download main.py
+            </button>
+          </div>
+        </div>
+
+        <pre class="scrollbar-thin max-h-[540px] overflow-auto rounded-xl border border-slate-800 bg-workbench-950 p-4 font-mono text-xs leading-relaxed text-emerald-100"><code id="pythonCodeBlock"></code></pre>
+      </div>
+    </section>
+
+    <!-- TAB 3: WEBUSB / WEB SERIAL CONSOLE -->
+    <section id="tab-usb" class="tab-panel hidden grid-cols-1 gap-6 lg:grid-cols-12">
+      <div class="flex flex-col gap-5 lg:col-span-6">
+        <div class="rounded-2xl border border-slate-800 bg-workbench-900/90 p-5 shadow-xl">
+          <h2 class="text-sm font-semibold text-white">1. WebUSB Device Detection</h2>
+          <p class="mt-1 text-xs text-slate-400">
+            Filters for BBC micro:bit vendor ID (<code class="font-mono text-cyan-300">0x0d28</code>). Requires Chrome, Edge, or Opera GX over HTTPS or localhost.
+          </p>
+
+          <div class="mt-4 rounded-xl border border-slate-800 bg-workbench-950 p-3.5 font-mono text-xs">
+            <div class="flex justify-between py-1">
+              <span class="text-slate-500">Status</span>
+              <span id="usbPanelStatus" class="text-rose-400">Disconnected</span>
+            </div>
+            <div class="flex justify-between py-1">
+              <span class="text-slate-500">Product</span>
+              <span id="usbProduct" class="text-slate-200">—</span>
+            </div>
+            <div class="flex justify-between py-1">
+              <span class="text-slate-500">Serial Number</span>
+              <span id="usbSerial" class="text-slate-200">—</span>
+            </div>
+          </div>
+
+          <div class="mt-4 flex flex-wrap gap-2">
+            <button id="connectUsbBtn2" class="rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25">
+              Connect micro:bit (WebUSB)
+            </button>
+            <button id="disconnectUsbBtn" class="rounded-xl border border-slate-700 bg-workbench-800 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-700">
+              Disconnect
+            </button>
+          </div>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-workbench-900/90 p-5 shadow-xl">
+          <h2 class="text-sm font-semibold text-white">2. Flashing Your Exact <span class="font-mono text-emerald-400">main.py</span></h2>
+          <p class="mt-1 text-xs text-slate-400">
+            Raw WebUSB flashing to micro:bit v2 requires CMSIS-DAP / Intel HEX bundling. The fastest reliable workflow is:
+          </p>
+          <ol class="mt-3 list-inside list-decimal space-y-1.5 text-xs text-slate-300">
+            <li>Click <strong class="text-white">Copy Python Code</strong> or <strong class="text-white">Download main.py</strong> below.</li>
+            <li>Open the official <a href="https://python.microbit.org/v/3" target="_blank" rel="noopener noreferrer" class="text-cyan-400 underline hover:text-cyan-300">micro:bit Python Editor</a> (uses WebUSB natively).</li>
+            <li>Paste or drag <code class="font-mono text-emerald-300">main.py</code> in and click <strong class="text-white">Send to micro:bit</strong>.</li>
+          </ol>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <button id="copyPythonBtn2" class="rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25">
+              Copy main.py
+            </button>
+            <a href="https://python.microbit.org/v/3" target="_blank" rel="noopener noreferrer" class="rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400">
+              Open micro:bit Python Editor
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Web Serial Terminal -->
+      <div class="flex flex-col gap-5 lg:col-span-6">
+        <div class="flex h-full flex-col rounded-2xl border border-slate-800 bg-workbench-900/90 p-5 shadow-xl">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-white">Web Serial Terminal &amp; Sender</h2>
+              <p class="text-[11px] text-slate-400">115200 baud UART console for REPL / live serial output.</p>
+            </div>
+            <div class="flex gap-2">
+              <button id="connectSerialBtn" class="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 font-mono text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25">
+                Connect Serial
+              </button>
+              <button id="clearLogBtn" class="rounded-lg border border-slate-700 bg-workbench-800 px-3 py-1.5 font-mono text-xs text-slate-300 hover:bg-slate-700">
+                Clear Log
+              </button>
+            </div>
+          </div>
+
+          <div id="terminalLog" class="scrollbar-thin mb-3 h-64 flex-1 overflow-y-auto rounded-xl border border-slate-800 bg-workbench-950 p-3 font-mono text-xs text-emerald-300">
+            <div class="text-slate-500">[studio] Ready. Connect via WebUSB or Web Serial to begin.</div>
+          </div>
+
+          <div class="flex gap-2">
+            <input id="serialSendInput" type="text" placeholder="Type text to send via Web Serial..." class="flex-1 rounded-xl border border-slate-700 bg-workbench-950 px-3 py-2 font-mono text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none" />
+            <button id="sendSerialBtn" class="rounded-xl bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400 active:scale-95">
+              Send
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: INTERACTIVE MORSE CHEAT SHEET -->
+    <section id="tab-cheatsheet" class="tab-panel hidden">
+      <div class="rounded-2xl border border-slate-800 bg-workbench-900/90 p-5 shadow-xl">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">International Morse Code Reference</h2>
+            <p class="text-xs text-slate-400">Matches <code class="font-mono text-emerald-400">MORSE_TO_CHAR</code>. Click any card to hear its tone and flash the 5×5 LEDs.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="cheatSearch" type="text" placeholder="Search char or code..." class="rounded-xl border border-slate-700 bg-workbench-950 px-3 py-1.5 font-mono text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none" />
+            <div class="flex rounded-xl border border-slate-700 bg-workbench-950 p-0.5 font-mono text-[11px]">
+              <button data-filter="all" class="filter-btn rounded-lg bg-cyan-500/20 px-2.5 py-1 text-cyan-300">All</button>
+              <button data-filter="letter" class="filter-btn rounded-lg px-2.5 py-1 text-slate-400 hover:text-white">A-Z</button>
+              <button data-filter="number" class="filter-btn rounded-lg px-2.5 py-1 text-slate-400 hover:text-white">0-9</button>
+              <button data-filter="punct" class="filter-btn rounded-lg px-2.5 py-1 text-slate-400 hover:text-white">Symbols</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="cheatGrid" class="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-9"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. EXACT UNMODIFIED MICROPYTHON SCRIPT
+    // =========================================================================
+    const EXACT_PYTHON_CODE = `from microbit import *
+import music
+
+TONE_HZ = 700
+DOT_MS = 180
+DASH_MS = DOT_MS * 3      # 540 ms
+GAP_MS = 220
+
+# Full International Morse Code: A-Z, 0-9, and Punctuation
+MORSE_TO_CHAR = {
+    # Letters A-Z
+    ".-": "A", "-...": "B", "-.-.": "C", "-..": "D", ".": "E",
+    "..-.": "F", "--.": "G", "....": "H", "..": "I", ".---": "J",
+    "-.-": "K", ".-..": "L", "--": "M", "-.": "N", "---": "O",
+    ".--.": "P", "--.-": "Q", ".-.": "R", "...": "S", "-": "T",
+    "..-": "U", "...-": "V", ".--": "W", "-..-": "X", "-.--": "Y",
+    "--..": "Z",
+    # Numbers 0-9
+    "-----": "0", ".----": "1", "..---": "2", "...--": "3", "....-": "4",
+    ".....": "5", "-....": "6", "--...": "7", "---..": "8", "----.": "9",
+    # Punctuation & Symbols
+    ".-.-.-": ".", "--..--": ",", "..--..": "?", ".----.": "'",
+    "-.-.--": "!", "-..-.": "/", "-.--.": "(", "-.--.-": ")",
+    ".-...": "&", "---...": ":", "-.-.-.": ";", "-...-": "=",
+    ".-.-.": "+", "-....-": "-", "..--.-": "_", ".-..-.": '"',
+    "...-..-": "$", ".--.-.": "@"
+}
+
+tx_buffer = ""
+sentence = ""
+
+display.show(Image.YES)
+sleep(600)
+display.clear()
+
+def play_dot():
+    display.set_pixel(2, 2, 9)
+    music.pitch(TONE_HZ, DOT_MS)
+    sleep(GAP_MS)
+    display.clear()
+    sleep(150)
+
+def play_dash():
+    for x in range(1, 4):
+        display.set_pixel(x, 2, 9)
+    music.pitch(TONE_HZ, DASH_MS)
+    sleep(GAP_MS)
+    display.clear()
+    sleep(150)
+
+def flush_buffer():
+    global tx_buffer, sentence
+    if tx_buffer:
+        char = MORSE_TO_CHAR.get(tx_buffer, "?")
+        sentence += char
+        tx_buffer = ""
+        music.pitch(900, 120)
+        display.show(char)
+        sleep(750)
+        display.clear()
+
+def finish_and_scroll_sentence():
+    global sentence
+    flush_buffer()
+    clean = sentence.strip()
+    if clean:
+        music.play(["C6:3", "G5:3"], wait=False)
+        display.scroll(clean, wait=True, delay=230)
+        sleep(400)
+    sentence = ""
+    display.clear()
+    sleep(500)
+
+while True:
+    # A + B together = finish current letter, add a real space, and scroll "SPA" slowly
+    if button_a.is_pressed() and button_b.is_pressed():
+        flush_buffer()
+        if not sentence.endswith(" "):
+            sentence += " "
+        music.pitch(500, 120)
+        display.scroll("SPA", wait=True, delay=190)
+        sleep(450)
+
+    # Touch gold logo = finish letter, scroll full sentence slowly, then clear
+    elif pin_logo.is_touched():
+        finish_and_scroll_sentence()
+
+    # Shake = also finish letter, scroll full sentence slowly, then clear
+    elif accelerometer.was_gesture("shake"):
+        finish_and_scroll_sentence()
+
+    # Button A = dot
+    elif button_a.was_pressed():
+        tx_buffer += "."
+        play_dot() 
+    # Button B = dash
+    elif button_b.was_pressed():
+        tx_buffer += "-"
+        play_dash()
+
+    sleep(40)`;
+
+    document.getElementById('pythonCodeBlock').textContent = EXACT_PYTHON_CODE;
+
+    // =========================================================================
+    // 2. MORSE DICTIONARY (EXACT MATCH TO PYTHON)
+    // =========================================================================
+    const MORSE_TO_CHAR = {
+      ".-": "A", "-...": "B", "-.-.": "C", "-..": "D", ".": "E",
+      "..-.": "F", "--.": "G", "....": "H", "..": "I", ".---": "J",
+      "-.-": "K", ".-..": "L", "--": "M", "-.": "N", "---": "O",
+      ".--.": "P", "--.-": "Q", ".-.": "R", "...": "S", "-": "T",
+      "..-": "U", "...-": "V", ".--": "W", "-..-": "X", "-.--": "Y",
+      "--..": "Z",
+      "-----": "0", ".----": "1", "..---": "2", "...--": "3", "....-": "4",
+      ".....": "5", "-....": "6", "--...": "7", "---..": "8", "----.": "9",
+      ".-.-.-": ".", "--..--": ",", "..--..": "?", ".----.": "'",
+      "-.-.--": "!", "-..-.": "/", "-.--.": "(", "-.--.-": ")",
+      ".-...": "&", "---...": ":", "-.-.-.": ";", "-...-": "=",
+      ".-.-.": "+", "-....-": "-", "..--.-": "_", ".-..-.": '"',
+      "...-..-": "$", ".--.-.": "@"
+    };
+
+    const CHAR_TO_MORSE = {};
+    Object.entries(MORSE_TO_CHAR).forEach(([code, ch]) => {
+      CHAR_TO_MORSE[ch] = code;
+    });
+
+    // Minimal 5x5 bitmap font for LED matrix preview
+    const FONT_5X5 = {
+      'A': [0,1,1,1,0, 1,0,0,0,1, 1,1,1,1,1, 1,0,0,0,1, 1,0,0,0,1],
+      'B': [1,1,1,1,0, 1,0,0,0,1, 1,1,1,1,0, 1,0,0,0,1, 1,1,1,1,0],
+      'C': [0,1,1,1,1, 1,0,0,0,0, 1,0,0,0,0, 1,0,0,0,0, 0,1,1,1,1],
+      'D': [1,1,1,1,0, 1,0,0,0,1, 1,0,0,0,1, 1,0,0,0,1, 1,1,1,1,0],
+      'E': [1,1,1,1,1, 1,0,0,0,0, 1,1,1,1,0, 1,0,0,0,0, 1,1,1,1,1],
+      'F': [1,1,1,1,1, 1,0,0,0,0, 1,1,1,1,0, 1,0,0,0,0, 1,0,0,0,0],
+      'G': [0,1,1,1,1, 1,0,0,0,0, 1,0,1,1,1, 1,0,0,0,1, 0,1,1,1,0],
+      'H': [1,0,0,0,1, 1,0,0,0,1, 1,1,1,1,1, 1,0,0,0,1, 1,0,0,0,1],
+      'I': [1,1,1,1,1, 0,0,1,0,0, 0,0,1,0,0, 0,0,1,0,0, 1,1,1,1,1],
+      'J': [0,0,0,1,0, 0,0,0,1,0, 0,0,0,1,0, 1,0,0,1,0, 0,1,1,0,0],
+      'K': [1,0,0,1,0, 1,0,1,0,0, 1,1,0,0,0, 1,0,1,0,0, 1,0,0,1,0],
+      'L': [1,0,0,0,0, 1,0,0,0,0, 1,0,0,0,0, 1,0,0,0,0, 1,1,1,1,1],
+      'M': [1,0,0,0,1, 1,1,0,1,1, 1,0,1,0,1, 1,0,0,0,1, 1,0,0,0,1],
+      'N': [1,0,0,0,1, 1,1,0,0,1, 1,0,1,0,1, 1,0,0,1,1, 1,0,0,0,1],
+      'O': [0,1,1,1,0, 1,0,0,0,1, 1,0,0,0,1, 1,0,0,0,1, 0,1,1,1,0],
+      'P': [1,1,1,1,0, 1,0,0,0,1, 1,1,1,1,0, 1,0,0,0,0, 1,0,0,0,0],
+      'Q': [0,1,1,1,0, 1,0,0,0,1, 1,0,1,0,1, 1,0,0,1,0, 0,1,1,0,1],
+      'R': [1,1,1,1,0, 1,0,0,0,1, 1,1,1,1,0, 1,0,1,0,0, 1,0,0,1,0],
+      'S': [0,1,1,1,1, 1,0,0,0,0, 0,1,1,1,0, 0,0,0,0,1, 1,1,1,1,0],
+      'T': [1,1,1,1,1, 0,0,1,0,0, 0,0,1,0,0, 0,0,1,0,0, 0,0,1,0,0],
+      'U': [1,0,0,0,1, 1,0,0,0,1, 1,0,0,0,1, 1,0,0,0,1, 0,1,1,1,0],
+      'V': [1,0,0,0,1, 1,0,0,0,1, 1,0,0,0,1, 0,1,0,1,0, 0,0,1,0,0],
+      'W': [1,0,0,0,1, 1,0,0,0,1, 1,0,1,0,1, 1,1,0,1,1, 1,0,0,0,1],
+      'X': [1,0,0,0,1, 0,1,0,1,0, 0,0,1,0,0, 0,1,0,1,0, 1,0,0,0,1],
+      'Y': [1,0,0,0,1, 0,1,0,1,0, 0,0,1,0,0, 0,0,1,0,0, 0,0,1,0,0],
+      'Z': [1,1,1,1,1, 0,0,0,1,0, 0,0,1,0,0, 0,1,0,0,0, 1,1,1,1,1],
+      '0': [0,1,1,1,0, 1,0,0,1,1, 1,0,1,0,1, 1,1,0,0,1, 0,1,1,1,0],
+      '1': [0,0,1,0,0, 0,1,1,0,0, 0,0,1,0,0, 0,0,1,0,0, 0,1,1,1,0],
+      '2': [0,1,1,1,0, 1,0,0,0,1, 0,0,1,1,0, 0,1,0,0,0, 1,1,1,1,1],
+      '3': [1,1,1,1,0, 0,0,0,0,1, 0,1,1,1,0, 0,0,0,0,1, 1,1,1,1,0],
+      '4': [0,0,0,1,0, 0,0,1,1,0, 0,1,0,1,0, 1,1,1,1,1, 0,0,0,1,0],
+      '5': [1,1,1,1,1, 1,0,0,0,0, 1,1,1,1,0, 0,0,0,0,1, 1,1,1,1,0],
+      '6': [0,1,1,1,0, 1,0,0,0,0, 1,1,1,1,0, 1,0,0,0,1, 0,1,1,1,0],
+      '7': [1,1,1,1,1, 0,0,0,1,0, 0,0,1,0,0, 0,1,0,0,0, 0,1,0,0,0],
+      '8': [0,1,1,1,0, 1,0,0,0,1, 0,1,1,1,0, 1,0,0,0,1, 0,1,1,1,0],
+      '9': [0,1,1,1,0, 1,0,0,0,1, 0,1,1,1,1, 0,0,0,0,1, 0,1,1,1,0],
+      '?': [0,1,1,1,0, 1,0,0,0,1, 0,0,1,1,0, 0,0,0,0,0, 0,0,1,0,0],
+      '!': [0,0,1,0,0, 0,0,1,0,0, 0,0,1,0,0, 0,0,0,0,0, 0,0,1,0,0],
+      '.': [0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 0,0,1,0,0],
+    };
+
+    // Build 5x5 LED matrix DOM
+    const ledMatrixEl = document.getElementById('ledMatrix');
+    const leds = [];
+    for (let i = 0; i < 25; i++) {
+      const d = document.createElement('div');
+      d.className = 'led';
+      ledMatrixEl.appendChild(d);
+      leds.push(d);
+    }
+
+    function clearLeds() {
+      leds.forEach(l => l.className = 'led');
+    }
+
+    function showDotLed() {
+      clearLeds();
+      leds[12].classList.add('on');
+    }
+
+    function showDashLed() {
+      clearLeds();
+      [11, 12, 13].forEach(i => leds[i].classList.add('on'));
+    }
+
+    function showCharLed(ch, colorClass = 'on-cyan') {
+      clearLeds();
+      const map = FONT_5X5[ch.toUpperCase()] || FONT_5X5['?'];
+      if (!map) return;
+      map.forEach((val, idx) => {
+        if (val) leds[idx].classList.add(colorClass);
+      });
+    }
+
+    // Toast helper
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+    }
+
+    // Clipboard helper
+    function copyText(text, label) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(`${label} copied to clipboard!`);
+      } catch (e) {
+        showToast('Could not copy automatically.');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // =========================================================================
+    // 3. TABS
+    // =========================================================================
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.className = 'tab-btn rounded-xl border border-slate-800 bg-workbench-900 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:border-slate-700 hover:text-white sm:text-sm';
+        });
+        btn.className = 'tab-btn active rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-300 transition sm:text-sm';
+
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        const panel = document.getElementById(`tab-${target}`);
+        panel.classList.remove('hidden');
+        if (target === 'usb' || target === 'studio') {
+          panel.classList.add('grid');
+        }
+      });
+    });
+
+    // =========================================================================
+    // 4. WEB AUDIO API SYNTHESIZER & TTS PLAYBACK
+    // =========================================================================
+    let audioCtx = null;
+    let isPlaying = false;
+    let stopRequested = false;
+
+    const toneSlider = document.getElementById('toneSlider');
+    const dotSlider = document.getElementById('dotSlider');
+    const gapSlider = document.getElementById('gapSlider');
+    const waveSelect = document.getElementById('waveSelect');
+
+    function getSynthParams() {
+      const dotMs = Number(dotSlider.value);
+      return {
+        toneHz: Number(toneSlider.value),
+        dotMs,
+        dashMs: dotMs * 3,
+        gapMs: Number(gapSlider.value),
+        wave: waveSelect.value
+      };
+    }
+
+    function updateSynthLabels() {
+      const p = getSynthParams();
+      document.getElementById('toneVal').textContent = `${p.toneHz} Hz`;
+      document.getElementById('dotVal').textContent = `${p.dotMs} ms`;
+      document.getElementById('gapVal').textContent = `${p.gapMs} ms`;
+    }
+
+    [toneSlider, dotSlider, gapSlider].forEach(el => el.addEventListener('input', updateSynthLabels));
+    document.getElementById('resetSynthBtn').addEventListener('click', () => {
+      toneSlider.value = 700;
+      dotSlider.value = 180;
+      gapSlider.value = 220;
+      waveSelect.value = 'triangle';
+      updateSynthLabels();
+      showToast('Reset to exact Python defaults.');
+    });
+
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playTone(freq, durationMs, type = waveSelect.value) {
+      return new Promise(resolve => {
+        ensureAudioCtx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+        const now = audioCtx.currentTime;
+        const dur = durationMs / 1000;
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + 0.01);
+        gain.gain.setValueAtTime(0.22, Math.max(now + 0.01, now + dur - 0.015));
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur);
+
+        setTimeout(resolve, durationMs);
+      });
+    }
+
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    function textToMorse(text) {
+      return text.toUpperCase().split('').map(ch => {
+        if (ch === ' ') return '/';
+        return CHAR_TO_MORSE[ch] || '';
+      }).filter(Boolean).join(' ');
+    }
+
+    const ttsInput = document.getElementById('ttsInput');
+    const morsePreview = document.getElementById('morsePreview');
+
+    function updateMorsePreview() {
+      const m = textToMorse(ttsInput.value);
+      morsePreview.textContent = m || 'Type text above to see Morse code...';
+    }
+    ttsInput.addEventListener('input', updateMorsePreview);
+    updateMorsePreview();
+
+    async function playMorseSequence(text) {
+      if (isPlaying) {
+        stopRequested = true;
+        await sleep(100);
+      }
+      isPlaying = true;
+      stopRequested = false;
+      const simState = document.getElementById('simState');
+      const vDecodedChar = document.getElementById('vDecodedChar');
+      simState.textContent = 'Playing...';
+
+      const upper = text.toUpperCase();
+      for (let i = 0; i < upper.length; i++) {
+        if (stopRequested) break;
+        const ch = upper[i];
+        const p = getSynthParams();
+
+        if (ch === ' ') {
+          vDecodedChar.textContent = 'SPACE';
+          clearLeds();
+          await sleep(p.dotMs * 4);
+          continue;
+        }
+
+        const code = CHAR_TO_MORSE[ch];
+        if (!code) continue;
+
+        vDecodedChar.textContent = `${ch} (${code})`;
+        for (let s = 0; s < code.length; s++) {
+          if (stopRequested) break;
+          if (code[s] === '.') {
+            showDotLed();
+            await playTone(p.toneHz, p.dotMs);
+          } else {
+            showDashLed();
+            await playTone(p.toneHz, p.dashMs);
+          }
+          clearLeds();
+          await sleep(p.gapMs);
+        }
+        if (!stopRequested) {
+          showCharLed(ch, 'on-cyan');
+          await sleep(p.dotMs * 1.8);
+          clearLeds();
+        }
+      }
+
+      isPlaying = false;
+      stopRequested = false;
+      simState.textContent = 'Idle';
+    }
+
+    document.getElementById('playTtsBtn').addEventListener('click', () => {
+      const text = ttsInput.value.trim();
+      if (!text) return showToast('Enter a sentence first.');
+      playMorseSequence(text);
+    });
+
+    document.getElementById('stopTtsBtn').addEventListener('click', () => {
+      stopRequested = true;
+      clearLeds();
+      document.getElementById('simState').textContent = 'Stopped';
+    });
+
+    document.getElementById('clearTtsBtn').addEventListener('click', () => {
+      stopRequested = true;
+      ttsInput.value = '';
+      updateMorsePreview();
+      clearLeds();
+    });
+
+    document.getElementById('copyMorseBtn').addEventListener('click', () => {
+      copyText(textToMorse(ttsInput.value), 'Morse code');
+    });
+
+    // =========================================================================
+    // 5. VIRTUAL MICRO:BIT INTERACTIVE BUTTONS (MATCHES EXACT PYTHON LOGIC)
+    // =========================================================================
+    let vTxBuffer = '';
+    let vSentence = '';
+
+    function updateVirtualReadouts() {
+      document.getElementById('vBufferDisplay').textContent = vTxBuffer || '—';
+      document.getElementById('vSentenceDisplay').textContent = vSentence || '—';
+    }
+
+    async function vFlushBuffer() {
+      if (!vTxBuffer) return;
+      const ch = MORSE_TO_CHAR[vTxBuffer] || '?';
+      vSentence += ch;
+      vTxBuffer = '';
+      updateVirtualReadouts();
+      document.getElementById('vDecodedChar').textContent = ch;
+      showCharLed(ch, 'on-amber');
+      await playTone(900, 120);
+      await sleep(380);
+      clearLeds();
+    }
+
+    document.getElementById('vBtnA').addEventListener('click', async () => {
+      const p = getSynthParams();
+      vTxBuffer += '.';
+      updateVirtualReadouts();
+      showDotLed();
+      await playTone(p.toneHz, p.dotMs);
+      clearLeds();
+    });
+
+    document.getElementById('vBtnB').addEventListener('click', async () => {
+      const p = getSynthParams();
+      vTxBuffer += '-';
+      updateVirtualReadouts();
+      showDashLed();
+      await playTone(p.toneHz, p.dashMs);
+      clearLeds();
+    });
+
+    document.getElementById('vBtnAB').addEventListener('click', async () => {
+      await vFlushBuffer();
+      if (!vSentence.endsWith(' ')) vSentence += ' ';
+      updateVirtualReadouts();
+      document.getElementById('vDecodedChar').textContent = 'SPA';
+      await playTone(500, 120);
+      for (const l of ['S', 'P', 'A']) {
+        showCharLed(l, 'on-cyan');
+        await sleep(220);
+      }
+      clearLeds();
+    });
+
+    document.getElementById('vBtnLogo').addEventListener('click', async () => {
+      await vFlushBuffer();
+      const clean = vSentence.trim();
+      if (clean) {
+        await playTone(1046, 100);
+        await playTone(784, 120);
+        ttsInput.value = clean;
+        updateMorsePreview();
+        showToast(`Scrolled & cleared: "${clean}"`);
+        for (const ch of clean) {
+          if (ch === ' ') {
+            clearLeds();
+            await sleep(200);
+          } else {
+            showCharLed(ch, 'on-amber');
+            await sleep(260);
+          }
+        }
+        clearLeds();
+      }
+      vSentence = '';
+      updateVirtualReadouts();
+    });
+
+    // =========================================================================
+    // 6. COPY & DOWNLOAD MAIN.PY
+    // =========================================================================
+    document.getElementById('copyPythonBtn').addEventListener('click', () => copyText(EXACT_PYTHON_CODE, 'main.py'));
+    document.getElementById('copyPythonBtn2').addEventListener('click', () => copyText(EXACT_PYTHON_CODE, 'main.py'));
+
+    document.getElementById('downloadPythonBtn').addEventListener('click', () => {
+      const blob = new Blob([EXACT_PYTHON_CODE], { type: 'text/x-python;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'main.py';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Downloaded main.py!');
+    });
+
+    // =========================================================================
+    // 7. WEBUSB & WEB SERIAL
+    // =========================================================================
+    let usbDevice = null;
+    let serialPort = null;
+    let serialWriter = null;
+    const terminalLog = document.getElementById('terminalLog');
+
+    function logMsg(msg, colorClass = 'text-emerald-300') {
+      const line = document.createElement('div');
+      line.className = colorClass;
+      const ts = new Date().toLocaleTimeString();
+      line.textContent = `[${ts}] ${msg}`;
+      terminalLog.appendChild(line);
+      terminalLog.scrollTop = terminalLog.scrollHeight;
+    }
+
+    function setUsbUi(connected, device = null) {
+      const dot = document.getElementById('usbDot');
+      const statusText = document.getElementById('usbStatusText');
+      const panelStatus = document.getElementById('usbPanelStatus');
+      const product = document.getElementById('usbProduct');
+      const serial = document.getElementById('usbSerial');
+
+      if (connected && device) {
+        dot.className = 'h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+        statusText.textContent = device.productName || 'micro:bit Connected';
+        panelStatus.textContent = 'Connected';
+        panelStatus.className = 'text-emerald-400';
+        product.textContent = device.productName || 'BBC micro:bit';
+        serial.textContent = device.serialNumber || 'N/A';
+      } else {
+        dot.className = 'h-2 w-2 rounded-full bg-rose-500';
+        statusText.textContent = 'Disconnected';
+        panelStatus.textContent = 'Disconnected';
+        panelStatus.className = 'text-rose-400';
+        product.textContent = '—';
+        serial.textContent = '—';
+      }
+    }
+
+    async function connectWebUSB() {
+      if (!navigator.usb) {
+        showToast('WebUSB not supported in this browser. Use Chrome, Edge, or Opera GX.');
+        logMsg('WebUSB API not available in this browser.', 'text-rose-400');
+        return;
+      }
+      try {
+        const device = await navigator.usb.requestDevice({
+          filters: [{ vendorId: 0x0d28 }]
+        });
+        await device.open();
+        usbDevice = device;
+        setUsbUi(true, device);
+        logMsg(`WebUSB connected: ${device.productName} (SN: ${device.serialNumber || 'N/A'})`, 'text-cyan-300');
+        showToast(`Connected to ${device.productName || 'micro:bit'}`);
+      } catch (err) {
+        if (err && err.name === 'NotFoundError') {
+          logMsg('WebUSB selection cancelled.', 'text-slate-400');
+        } else {
+          logMsg(`WebUSB error: ${err.message || err}`, 'text-rose-400');
+          showToast('WebUSB connection failed.');
+        }
+      }
+    }
+
+    document.getElementById('connectUsbBtn').addEventListener('click', connectWebUSB);
+    document.getElementById('connectUsbBtn2').addEventListener('click', connectWebUSB);
+    document.getElementById('disconnectUsbBtn').addEventListener('click', async () => {
+      if (usbDevice && usbDevice.opened) {
+        await usbDevice.close();
+      }
+      usbDevice = null;
+      setUsbUi(false);
+      logMsg('WebUSB disconnected.', 'text-slate-400');
+    });
+
+    document.getElementById('connectSerialBtn').addEventListener('click', async () => {
+      if (!navigator.serial) {
+        showToast('Web Serial not supported in this browser.');
+        logMsg('Web Serial API unavailable.', 'text-rose-400');
+        return;
+      }
+      try {
+        serialPort = await navigator.serial.requestPort({
+          filters: [{ usbVendorId: 0x0d28 }]
+        });
+        await serialPort.open({ baudRate: 115200 });
+        serialWriter = serialPort.writable.getWriter();
+        logMsg('Web Serial connected at 115200 baud.', 'text-emerald-300');
+        showToast('Web Serial connected!');
+
+        const textDecoder = new TextDecoderStream();
+        serialPort.readable.pipeTo(textDecoder.writable);
+        const reader = textDecoder.readable.getReader();
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value) logMsg(value.trim(), 'text-slate-200');
+        }
+      } catch (err) {
+        logMsg(`Serial error: ${err.message || err}`, 'text-rose-400');
+      }
+    });
+
+    document.getElementById('sendSerialBtn').addEventListener('click', async () => {
+      const inp = document.getElementById('serialSendInput');
+      const txt = inp.value;
+      if (!txt) return;
+      if (!serialWriter) {
+        showToast('Connect Web Serial first.');
+        return;
+      }
+      try {
+        const encoder = new TextEncoder();
+        await serialWriter.write(encoder.encode(txt + '\r\n'));
+        logMsg(`TX > ${txt}`, 'text-cyan-300');
+        inp.value = '';
+      } catch (err) {
+        logMsg(`Send error: ${err.message || err}`, 'text-rose-400');
+      }
+    });
+
+    document.getElementById('clearLogBtn').addEventListener('click', () => {
+      terminalLog.innerHTML = '';
+    });
+
+    // =========================================================================
+    // 8. INTERACTIVE CHEAT SHEET
+    // =========================================================================
+    let activeFilter = 'all';
+    const cheatGrid = document.getElementById('cheatGrid');
+    const cheatSearch = document.getElementById('cheatSearch');
+
+    function getCategory(ch) {
+      if (/^[A-Z]$/.test(ch)) return 'letter';
+      if (/^[0-9]$/.test(ch)) return 'number';
+      return 'punct';
+    }
+
+    function renderCheatSheet() {
+      const q = cheatSearch.value.trim().toUpperCase();
+      cheatGrid.innerHTML = '';
+      Object.entries(MORSE_TO_CHAR).forEach(([code, ch]) => {
+        const cat = getCategory(ch);
+        if (activeFilter !== 'all' && cat !== activeFilter) return;
+        if (q && !ch.includes(q) && !code.includes(q)) return;
+
+        const btn = document.createElement('button');
+        btn.className = 'flex flex-col items-center justify-center rounded-xl border border-slate-800 bg-workbench-950 p-3 font-mono transition hover:border-cyan-400/60 hover:bg-workbench-800 active:scale-95';
+        btn.innerHTML = `
+          <span class="text-lg font-bold text-white">${ch}</span>
+          <span class="mt-1 text-xs tracking-widest text-emerald-400">${code}</span>
+        `;
+        btn.addEventListener('click', () => {
+          playMorseSequence(ch);
+        });
+        cheatGrid.appendChild(btn);
+      });
+    }
+
+    cheatSearch.addEventListener('input', renderCheatSheet);
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeFilter = btn.dataset.filter;
+        document.querySelectorAll('.filter-btn').forEach(b => {
+          b.className = 'filter-btn rounded-lg px-2.5 py-1 text-slate-400 hover:text-white';
+        });
+        btn.className = 'filter-btn rounded-lg bg-cyan-500/20 px-2.5 py-1 text-cyan-300';
+        renderCheatSheet();
+      });
+    });
+
+    renderCheatSheet();
+  </script>
+</body>
+</html>
