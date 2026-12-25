@@ -1,0 +1,101 @@
+from microbit import *
+import music
+
+TONE_HZ = 700
+DOT_MS = 180
+DASH_MS = DOT_MS * 3      # 540 ms
+GAP_MS = 220
+
+# Full International Morse Code: A-Z, 0-9, and Punctuation
+MORSE_TO_CHAR = {
+    # Letters A-Z
+    ".-": "A", "-...": "B", "-.-.": "C", "-..": "D", ".": "E",
+    "..-.": "F", "--.": "G", "....": "H", "..": "I", ".---": "J",
+    "-.-": "K", ".-..": "L", "--": "M", "-.": "N", "---": "O",
+    ".--.": "P", "--.-": "Q", ".-.": "R", "...": "S", "-": "T",
+    "..-": "U", "...-": "V", ".--": "W", "-..-": "X", "-.--": "Y",
+    "--..": "Z",
+    # Numbers 0-9
+    "-----": "0", ".----": "1", "..---": "2", "...--": "3", "....-": "4",
+    ".....": "5", "-....": "6", "--...": "7", "---..": "8", "----.": "9",
+    # Punctuation & Symbols
+    ".-.-.-": ".", "--..--": ",", "..--..": "?", ".----.": "'",
+    "-.-.--": "!", "-..-.": "/", "-.--.": "(", "-.--.-": ")",
+    ".-...": "&", "---...": ":", "-.-.-.": ";", "-...-": "=",
+    ".-.-.": "+", "-....-": "-", "..--.-": "_", ".-..-.": '"',
+    "...-..-": "$", ".--.-.": "@"
+}
+
+tx_buffer = ""
+sentence = ""
+
+display.show(Image.YES)
+sleep(600)
+display.clear()
+
+def play_dot():
+    display.set_pixel(2, 2, 9)
+    music.pitch(TONE_HZ, DOT_MS)
+    sleep(GAP_MS)
+    display.clear()
+    sleep(150)
+
+def play_dash():
+    for x in range(1, 4):
+        display.set_pixel(x, 2, 9)
+    music.pitch(TONE_HZ, DASH_MS)
+    sleep(GAP_MS)
+    display.clear()
+    sleep(150)
+
+def flush_buffer():
+    global tx_buffer, sentence
+    if tx_buffer:
+        char = MORSE_TO_CHAR.get(tx_buffer, "?")
+        sentence += char
+        tx_buffer = ""
+        music.pitch(900, 120)
+        display.show(char)
+        sleep(750)
+        display.clear()
+
+def finish_and_scroll_sentence():
+    global sentence
+    flush_buffer()
+    clean = sentence.strip()
+    if clean:
+        music.play(["C6:3", "G5:3"], wait=False)
+        display.scroll(clean, wait=True, delay=230)
+        sleep(400)
+    sentence = ""
+    display.clear()
+    sleep(500)
+
+while True:
+    # A + B together = finish current letter, add a real space, and scroll "SPA" slowly
+    if button_a.is_pressed() and button_b.is_pressed():
+        flush_buffer()
+        if not sentence.endswith(" "):
+            sentence += " "
+        music.pitch(500, 120)
+        display.scroll("SPA", wait=True, delay=190)
+        sleep(450)
+
+    # Touch gold logo = finish letter, scroll full sentence slowly, then clear
+    elif pin_logo.is_touched():
+        finish_and_scroll_sentence()
+
+    # Shake = also finish letter, scroll full sentence slowly, then clear
+    elif accelerometer.was_gesture("shake"):
+        finish_and_scroll_sentence()
+
+    # Button A = dot
+    elif button_a.was_pressed():
+        tx_buffer += "."
+        play_dot() 
+    # Button B = dash
+    elif button_b.was_pressed():
+        tx_buffer += "-"
+        play_dash()
+
+    sleep(40)
